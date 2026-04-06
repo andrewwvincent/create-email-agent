@@ -1,6 +1,6 @@
 {
   "name": "create-email-agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Set up your own AI email agent with Claude Code in minutes",
   "type": "module",
   "bin": {

@@ -165,7 +165,19 @@ async function main() {
   const serverEntryPath = join(gmailServerDir, "dist", "index.js");
 
   if (mcpConfig.mcpServers.gmail) {
-    warn("gmail MCP server already configured — overwriting with new settings");
+    const existingUser = mcpConfig.mcpServers.gmail.env?.GMAIL_USER || "unknown";
+    warn(`Gmail MCP is already configured for ${existingUser}`);
+    const overwrite = await ask(`  Overwrite existing config? (y/N): `);
+    if (overwrite.toLowerCase() !== "y") {
+      log(`\n  Keeping existing Gmail config. Skipping MCP setup.`);
+      log(`  ${DIM}(Gmail MCP server is already installed and configured)${RESET}`);
+      // Skip to CLAUDE.md generation
+      step(5, "Generating CLAUDE.md");
+      await generateAndWriteClaudeMd(aiName, ownerName, ownerInitials, gmailUser, role);
+      printDone(aiName);
+      rl.close();
+      return;
+    }
   }
 
   mcpConfig.mcpServers.gmail = {
@@ -183,27 +195,31 @@ async function main() {
 
   // ── Step 5: Generate CLAUDE.md ──
   step(5, "Generating CLAUDE.md");
+  await generateAndWriteClaudeMd(aiName, ownerName, ownerInitials, gmailUser, role);
+  printDone(aiName);
 
+  rl.close();
+}
+
+async function generateAndWriteClaudeMd(aiName, ownerName, initials, email, role) {
   const claudeMdPath = join(process.cwd(), "CLAUDE.md");
-  let writeClaudeMd = true;
 
   if (existsSync(claudeMdPath)) {
     const overwrite = await ask(`  CLAUDE.md already exists. Overwrite? (y/N): `);
-    writeClaudeMd = overwrite.toLowerCase() === "y";
-    if (!writeClaudeMd) {
+    if (overwrite.toLowerCase() !== "y") {
       warn("Skipping CLAUDE.md — keeping existing file");
       const templatePath = join(process.cwd(), "CLAUDE.template.md");
-      writeFileSync(templatePath, generateClaudeMd(aiName, ownerName, ownerInitials, gmailUser, role));
+      writeFileSync(templatePath, generateClaudeMd(aiName, ownerName, initials, email, role));
       success(`Wrote template to ${templatePath} for reference`);
+      return;
     }
   }
 
-  if (writeClaudeMd) {
-    writeFileSync(claudeMdPath, generateClaudeMd(aiName, ownerName, ownerInitials, gmailUser, role));
-    success(`Wrote ${claudeMdPath}`);
-  }
+  writeFileSync(claudeMdPath, generateClaudeMd(aiName, ownerName, initials, email, role));
+  success(`Wrote ${claudeMdPath}`);
+}
 
-  // ── Done ──
+function printDone(aiName) {
   log(`\n${GREEN}${BOLD}Setup complete!${RESET}\n`);
   log(`${BOLD}Next steps:${RESET}`);
   log(`  1. ${CYAN}Restart Claude Code${RESET} (so it picks up the new Gmail MCP server)`);
@@ -211,8 +227,6 @@ async function main() {
   log(`  3. Open Claude Code and say: ${CYAN}"Check my inbox and tell me what needs attention"${RESET}`);
   log(`\n${DIM}Your AI agent "${aiName}" is ready to go.${RESET}`);
   log(`${DIM}It will ask before sending any emails unless you tell it to be autonomous.${RESET}\n`);
-
-  rl.close();
 }
 
 function generateClaudeMd(aiName, ownerName, initials, email, role) {
